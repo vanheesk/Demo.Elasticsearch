@@ -1,0 +1,15 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Demo.ElasticSearch.Bff/Demo.ElasticSearch.Bff.csproj" />
+    <Project Path="src/Demo.ElasticSearch.Contracts/Demo.ElasticSearch.Contracts.csproj" />
+    <Project Path="src/Demo.ElasticSearch.Domain/Demo.ElasticSearch.Domain.csproj" />
+    <Project Path="src/Demo.ElasticSearch.Infrastructure/Demo.ElasticSearch.Infrastructure.csproj" />
+    <Project Path="src/Demo.ElasticSearch.Search/Demo.ElasticSearch.Search.csproj" />
+    <Project Path="src/Demo.ElasticSearch.SyncWorker/Demo.ElasticSearch.SyncWorker.csproj" />
+    <Project Path="src/Demo.ElasticSearch.Web/Demo.ElasticSearch.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Demo.ElasticSearch.IntegrationTests/Demo.ElasticSearch.IntegrationTests.csproj" />
+    <Project Path="tests/Demo.ElasticSearch.UnitTests/Demo.ElasticSearch.UnitTests.csproj" />
+  </Folder>
+</Solution>

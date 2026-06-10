@@ -1,0 +1,24 @@
+<Project Sdk="Microsoft.NET.Sdk.Worker">
+
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <UserSecretsId>dotnet-Demo.ElasticSearch.SyncWorker-22f06d96-6433-4c09-bdd0-98bfbc81368b</UserSecretsId>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="MassTransit.RabbitMQ" />
+    <PackageReference Include="Microsoft.Extensions.Hosting" />
+    <PackageReference Include="Serilog.AspNetCore" />
+    <PackageReference Include="Serilog.Extensions.Hosting" />
+    <PackageReference Include="Serilog.Settings.Configuration" />
+    <PackageReference Include="Serilog.Sinks.Console" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <ProjectReference Include="..\Demo.ElasticSearch.Contracts\Demo.ElasticSearch.Contracts.csproj" />
+    <ProjectReference Include="..\Demo.ElasticSearch.Infrastructure\Demo.ElasticSearch.Infrastructure.csproj" />
+    <ProjectReference Include="..\Demo.ElasticSearch.Search\Demo.ElasticSearch.Search.csproj" />
+  </ItemGroup>
+</Project>

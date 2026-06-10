@@ -1,0 +1,163 @@
+﻿@page "/"
+@using Demo.ElasticSearch.Contracts.Api
+@using Demo.ElasticSearch.Web.Services
+@inject RentalApiClient ApiClient
+
+<PageTitle>Rental Search Demo</PageTitle>
+
+<h1>Elasticsearch Rental Demo</h1>
+
+<div class="row g-3 mb-3">
+    <div class="col-md-5">
+        <input class="form-control" @bind="searchTerm" placeholder="Search by city, street, occupant name..." />
+    </div>
+    <div class="col-md-3">
+        <label class="form-check-label">
+            <input class="form-check-input me-2" type="checkbox" @bind="includePii" />
+            Include PII fields
+        </label>
+    </div>
+    <div class="col-md-4 d-flex gap-2">
+        <button class="btn btn-primary" @onclick="RunSearch">Run query</button>
+        <button class="btn btn-outline-secondary" @onclick="LoadAll">Match all query</button>
+        <button class="btn btn-outline-success" @onclick="TriggerSync">Trigger full sync</button>
+    </div>
+</div>
+
+<div class="card mb-3">
+    <div class="card-body">
+        <h5 class="card-title">Create rental (quick demo input)</h5>
+        <div class="row g-2">
+            <div class="col-md-3"><input class="form-control" @bind="newRental.ListingCode" placeholder="Listing code" /></div>
+            <div class="col-md-3"><input class="form-control" @bind="newRental.Street" placeholder="Street" /></div>
+            <div class="col-md-2"><input class="form-control" @bind="newRental.City" placeholder="City" /></div>
+            <div class="col-md-2"><input class="form-control" @bind="newRental.FirstName" placeholder="Occupant first name" /></div>
+            <div class="col-md-2"><input class="form-control" @bind="newRental.LastName" placeholder="Occupant last name" /></div>
+            <div class="col-md-3"><input class="form-control" @bind="newRental.Email" placeholder="Email (PII)" /></div>
+            <div class="col-md-2"><input class="form-control" @bind="newRental.PhoneNumber" placeholder="Phone (PII)" /></div>
+            <div class="col-md-2"><input class="form-control" @bind="newRental.GovernmentId" placeholder="Gov ID (PII)" /></div>
+            <div class="col-md-2"><input class="form-control" @bind="newRental.Country" placeholder="Country" /></div>
+            <div class="col-md-1"><input class="form-control" type="number" @bind="newRental.Bedrooms" /></div>
+            <div class="col-md-2"><input class="form-control" type="number" step="0.01" @bind="newRental.MonthlyRent" /></div>
+            <div class="col-md-2"><button class="btn btn-dark w-100" @onclick="CreateRental">Create + publish event</button></div>
+        </div>
+    </div>
+</div>
+
+@if (!string.IsNullOrWhiteSpace(executedQuery))
+{
+    <div class="mb-3">
+        <h5>Executed Elasticsearch query</h5>
+        <pre>@executedQuery</pre>
+    </div>
+}
+
+<table class="table table-striped">
+    <thead>
+        <tr>
+            <th>Listing</th>
+            <th>Address</th>
+            <th>Rent</th>
+            <th>Occupants</th>
+        </tr>
+    </thead>
+    <tbody>
+    @foreach (var rental in searchResults)
+    {
+        <tr>
+            <td>@rental.ListingCode</td>
+            <td>@rental.Street, @rental.City (@rental.Country)</td>
+            <td>@rental.MonthlyRent.ToString("0.00")</td>
+            <td>
+                @foreach (var occupancy in rental.Occupancies)
+                {
+                    foreach (var occupant in occupancy.Occupants)
+                    {
+                        <div>
+                            @occupant.FirstName @occupant.LastName
+                            @if (includePii)
+                            {
+                                <span>- @occupant.Email / @occupant.PhoneNumber / @occupant.GovernmentId</span>
+                            }
+                        </div>
+                    }
+                }
+            </td>
+        </tr>
+    }
+    </tbody>
+</table>
+
+@code {
+    private readonly List<RentalHouseDto> searchResults = [];
+    private string? searchTerm;
+    private bool includePii = true;
+    private string executedQuery = string.Empty;
+    private NewRentalInput newRental = NewRentalInput.CreateDefault();
+
+    protected override async Task OnInitializedAsync() => await LoadAll();
+
+    private async Task RunSearch()
+    {
+        var response = await ApiClient.SearchAsync(searchTerm, includePii, CancellationToken.None);
+        searchResults.Clear();
+        searchResults.AddRange(response.Results);
+        executedQuery = response.ExecutedQuery;
+    }
+
+    private async Task LoadAll()
+    {
+        searchTerm = null;
+        await RunSearch();
+    }
+
+    private async Task TriggerSync() => await ApiClient.TriggerFullSyncAsync(CancellationToken.None);
+
+    private async Task CreateRental()
+    {
+        var request = new CreateRentalRequest(
+            newRental.ListingCode,
+            newRental.Street,
+            newRental.City,
+            "1000AA",
+            newRental.Country,
+            newRental.MonthlyRent,
+            newRental.Bedrooms,
+            true,
+            DateOnly.FromDateTime(DateTime.UtcNow),
+            [
+                new CreateOccupancyRequest(
+                    DateOnly.FromDateTime(DateTime.UtcNow.AddMonths(-2)),
+                    null,
+                    [
+                        new CreateOccupantRequest(
+                            newRental.FirstName,
+                            newRental.LastName,
+                            newRental.Email,
+                            newRental.PhoneNumber,
+                            newRental.GovernmentId)
+                    ])
+            ]);
+
+        await ApiClient.AddRentalAsync(request, CancellationToken.None);
+        await RunSearch();
+        newRental = NewRentalInput.CreateDefault();
+    }
+
+    private sealed class NewRentalInput
+    {
+        public string ListingCode { get; set; } = "AMS-NEW-001";
+        public string Street { get; set; } = "Nieuwezijds Voorburgwal 10";
+        public string City { get; set; } = "Amsterdam";
+        public string Country { get; set; } = "Netherlands";
+        public decimal MonthlyRent { get; set; } = 1795;
+        public int Bedrooms { get; set; } = 2;
+        public string FirstName { get; set; } = "Sanne";
+        public string LastName { get; set; } = "Mulder";
+        public string Email { get; set; } = "s.mulder@example-rentals.demo";
+        public string PhoneNumber { get; set; } = "+31-6-24197731";
+        public string GovernmentId { get; set; } = "NL-BSN-893145377";
+
+        public static NewRentalInput CreateDefault() => new();
+    }
+}
