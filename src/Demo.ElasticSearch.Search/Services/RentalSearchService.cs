@@ -71,13 +71,24 @@ public sealed class RentalSearchService(
         }
     }
 
+    private string BlueIndexName => $"{_options.IndexPrefix}-blue";
+    private string GreenIndexName => $"{_options.IndexPrefix}-green";
+
     public async Task FullReindexAsync(IReadOnlyCollection<RentalHouseDocument> documents, CancellationToken cancellationToken)
     {
-        var newIndexName = $"{_options.IndexPrefix}-{DateTime.UtcNow:yyyyMMddHHmmss}";
-        await CreateIndexAsync(newIndexName, cancellationToken);
-        await BulkIndexAsync(newIndexName, documents, cancellationToken);
-        var previousIndices = await GetAliasIndicesAsync(cancellationToken);
-        await SwapAliasAsync(newIndexName, previousIndices, cancellationToken);
+        var activeIndex = await GetActiveIndexAsync(cancellationToken);
+
+        // Build into the inactive (standby) color while the active color keeps serving search traffic.
+        var targetIndex = activeIndex == BlueIndexName ? GreenIndexName : BlueIndexName;
+        await RecreateIndexAsync(targetIndex, cancellationToken);
+        await BulkIndexAsync(targetIndex, documents, cancellationToken);
+
+        // Flip the alias over to the freshly built color in a single atomic action.
+        await SwapAliasAsync(targetIndex, activeIndex, cancellationToken);
+
+        // Keep both blue/green slots present so a standby index is always available for the next swap.
+        var standbyIndex = targetIndex == BlueIndexName ? GreenIndexName : BlueIndexName;
+        await EnsureIndexExistsAsync(standbyIndex, cancellationToken);
     }
 
     private async Task EnsureActiveAliasExists(CancellationToken cancellationToken)
@@ -89,6 +100,34 @@ public sealed class RentalSearchService(
         }
 
         await FullReindexAsync([], cancellationToken);
+    }
+
+    private async Task RecreateIndexAsync(string indexName, CancellationToken cancellationToken)
+    {
+        await DeleteIndexIfExistsAsync(indexName, cancellationToken);
+        await CreateIndexAsync(indexName, cancellationToken);
+    }
+
+    private async Task EnsureIndexExistsAsync(string indexName, CancellationToken cancellationToken)
+    {
+        using var headResponse = await httpClient.SendAsync(
+            new HttpRequestMessage(HttpMethod.Head, indexName),
+            cancellationToken);
+        if (headResponse.StatusCode == System.Net.HttpStatusCode.OK)
+        {
+            return;
+        }
+
+        await CreateIndexAsync(indexName, cancellationToken);
+    }
+
+    private async Task DeleteIndexIfExistsAsync(string indexName, CancellationToken cancellationToken)
+    {
+        using var response = await httpClient.DeleteAsync(indexName, cancellationToken);
+        if (response.StatusCode != System.Net.HttpStatusCode.NotFound)
+        {
+            response.EnsureSuccessStatusCode();
+        }
     }
 
     private async Task CreateIndexAsync(string indexName, CancellationToken cancellationToken)
@@ -156,6 +195,12 @@ public sealed class RentalSearchService(
         response.EnsureSuccessStatusCode();
     }
 
+    private async Task<string?> GetActiveIndexAsync(CancellationToken cancellationToken)
+    {
+        var indices = await GetAliasIndicesAsync(cancellationToken);
+        return indices.FirstOrDefault();
+    }
+
     private async Task<List<string>> GetAliasIndicesAsync(CancellationToken cancellationToken)
     {
         using var response = await httpClient.GetAsync($"_alias/{_options.ActiveAlias}", cancellationToken);
@@ -170,14 +215,16 @@ public sealed class RentalSearchService(
         return document.RootElement.EnumerateObject().Select(x => x.Name).ToList();
     }
 
-    private async Task SwapAliasAsync(string newIndexName, IReadOnlyCollection<string> previousIndices, CancellationToken cancellationToken)
+    private async Task SwapAliasAsync(string newIndexName, string? previousIndex, CancellationToken cancellationToken)
     {
-        var actions = new List<object>();
-        actions.Add(new { add = new { index = newIndexName, alias = _options.ActiveAlias } });
-
-        foreach (var oldIndex in previousIndices)
+        var actions = new List<object>
         {
-            actions.Add(new { remove = new { index = oldIndex, alias = _options.ActiveAlias } });
+            new { add = new { index = newIndexName, alias = _options.ActiveAlias } }
+        };
+
+        if (previousIndex is not null && previousIndex != newIndexName)
+        {
+            actions.Add(new { remove = new { index = previousIndex, alias = _options.ActiveAlias } });
         }
 
         var payload = JsonSerializer.Serialize(new { actions });
