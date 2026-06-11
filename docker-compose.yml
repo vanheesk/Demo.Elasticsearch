@@ -10,6 +10,12 @@ services:
       - "5432:5432"
     volumes:
       - pg-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d rental_demo"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
 
   elasticsearch:
     image: docker.elastic.co/elasticsearch/elasticsearch:9.1.0
@@ -22,6 +28,12 @@ services:
       - "9200:9200"
     volumes:
       - es-data:/usr/share/elasticsearch/data
+    healthcheck:
+      test: ["CMD-SHELL", "curl -fsS http://localhost:9200/_cluster/health || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
 
   kibana:
     image: docker.elastic.co/kibana/kibana:9.1.0
@@ -39,6 +51,12 @@ services:
     ports:
       - "5672:5672"
       - "15672:15672"
+    healthcheck:
+      test: ["CMD", "rabbitmq-diagnostics", "-q", "check_running"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 15s
 
   bff:
     build:
@@ -57,9 +75,12 @@ services:
     ports:
       - "8081:8080"
     depends_on:
-      - postgres
-      - elasticsearch
-      - rabbitmq
+      postgres:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
 
   syncworker:
     build:
@@ -72,9 +93,12 @@ services:
       ConnectionStrings__RabbitMq: rabbitmq://guest:guest@rabbitmq:5672
       Elasticsearch__Url: http://elasticsearch:9200
     depends_on:
-      - postgres
-      - elasticsearch
-      - rabbitmq
+      postgres:
+        condition: service_healthy
+      elasticsearch:
+        condition: service_healthy
+      rabbitmq:
+        condition: service_healthy
 
   web:
     build:

@@ -9,6 +9,11 @@ public sealed class RentalDataSeeder(
     RentalDbContext dbContext,
     ILogger<RentalDataSeeder> logger)
 {
+    private static readonly JsonSerializerOptions SeedSerializerOptions = new()
+    {
+        PropertyNameCaseInsensitive = true
+    };
+
     public async Task SeedAsync(string datasetPath, CancellationToken cancellationToken)
     {
         if (await dbContext.RentalHouses.AnyAsync(cancellationToken))
@@ -22,7 +27,7 @@ public sealed class RentalDataSeeder(
         }
 
         await using var stream = File.OpenRead(datasetPath);
-        var rentals = await JsonSerializer.DeserializeAsync<List<RentalSeedModel>>(stream, cancellationToken: cancellationToken)
+        var rentals = await JsonSerializer.DeserializeAsync<List<RentalSeedModel>>(stream, SeedSerializerOptions, cancellationToken)
             ?? throw new InvalidOperationException("Dataset file is empty or invalid.");
 
         foreach (var seedRental in rentals)

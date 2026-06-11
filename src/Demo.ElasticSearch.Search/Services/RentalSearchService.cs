@@ -29,6 +29,14 @@ public sealed class RentalSearchService(
         };
 
         using var response = await httpClient.SendAsync(request, cancellationToken);
+        if (response.StatusCode == System.Net.HttpStatusCode.NotFound)
+        {
+            logger.LogWarning(
+                "Search alias '{Alias}' does not exist yet; returning empty results until the sync worker has built the index.",
+                _options.ActiveAlias);
+            return new SearchResponse([], query);
+        }
+
         response.EnsureSuccessStatusCode();
 
         await using var stream = await response.Content.ReadAsStreamAsync(cancellationToken);
