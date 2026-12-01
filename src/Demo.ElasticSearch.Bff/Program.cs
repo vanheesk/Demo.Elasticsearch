@@ -63,6 +63,11 @@ app.MapGet("/api/rentals/{id:guid}", async (Guid id, RentalDbContext dbContext, 
 
 app.MapPost("/api/rentals", async (CreateRentalRequest request, RentalDbContext dbContext, IBus bus, CancellationToken cancellationToken) =>
 {
+    if (await dbContext.RentalHouses.AnyAsync(x => x.ListingCode == request.ListingCode, cancellationToken))
+    {
+        return Results.Conflict(new { message = $"A rental with listing code '{request.ListingCode}' already exists." });
+    }
+
     var rental = new RentalHouse
     {
         Id = Guid.NewGuid(),

@@ -146,7 +146,7 @@
 
     private sealed class NewRentalInput
     {
-        public string ListingCode { get; set; } = "AMS-NEW-001";
+        public string ListingCode { get; set; } = CreateListingCode();
         public string Street { get; set; } = "Nieuwezijds Voorburgwal 10";
         public string City { get; set; } = "Amsterdam";
         public string Country { get; set; } = "Netherlands";
@@ -159,5 +159,7 @@
         public string GovernmentId { get; set; } = "NL-BSN-893145377";
 
         public static NewRentalInput CreateDefault() => new();
+
+        private static string CreateListingCode() => $"AMS-{Guid.NewGuid():N}"[..12].ToUpperInvariant();
     }
 }
